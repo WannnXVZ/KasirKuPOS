@@ -1,0 +1,501 @@
+package com.kasirkupos.app.ui.navigation
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import androidx.window.core.layout.WindowSizeClass
+import com.kasirkupos.app.core.ui.StatusBadge
+import com.kasirkupos.app.data.repository.StoreSettingsRepository
+import com.kasirkupos.app.domain.model.ThemeMode
+import com.kasirkupos.app.domain.model.UserRole
+import com.kasirkupos.app.domain.session.CartStateHolder
+import com.kasirkupos.app.domain.session.SessionState
+import com.kasirkupos.app.domain.session.SessionStateHolder
+import com.kasirkupos.app.domain.usecase.AuthResult
+import com.kasirkupos.app.domain.usecase.PinAuthUseCase
+import com.kasirkupos.app.ui.checkout.CheckoutScreen
+import com.kasirkupos.app.ui.checkout.TransactionSuccessScreen
+import com.kasirkupos.app.ui.history.HistoryScreen
+import com.kasirkupos.app.ui.login.LoginScreen
+import com.kasirkupos.app.ui.login.QuickRoleSwitchDialog
+import com.kasirkupos.app.ui.menu.MenuManagementScreen
+import com.kasirkupos.app.ui.pos.PosScreen
+import com.kasirkupos.app.ui.report.ReportsScreen
+import com.kasirkupos.app.ui.settings.SettingsScreen
+import com.kasirkupos.app.ui.theme.KasirKuPOSTheme
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class AppShellState(
+    val session: SessionState = SessionState(),
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val storeName: String = "KasirKuPOS",
+    val switchError: String? = null,
+)
+
+@HiltViewModel
+class AppShellViewModel @Inject constructor(
+    private val sessionStateHolder: SessionStateHolder,
+    private val cartStateHolder: CartStateHolder,
+    storeSettingsRepository: StoreSettingsRepository,
+    private val pinAuthUseCase: PinAuthUseCase,
+) : ViewModel() {
+    private val switchError = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<AppShellState> = combine(
+        sessionStateHolder.state,
+        storeSettingsRepository.observeSettings(),
+        switchError,
+    ) { session, settings, err ->
+        AppShellState(
+            session = session,
+            themeMode = settings.themeMode,
+            storeName = settings.storeName,
+            switchError = err,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AppShellState(),
+    )
+
+    fun switchToOwner(ownerPin: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            when (val res = pinAuthUseCase.quickSwitchToOwner(ownerPin)) {
+                is AuthResult.Success -> {
+                    switchError.value = null
+                    onSuccess()
+                }
+                is AuthResult.Error -> switchError.value = res.message
+            }
+        }
+    }
+
+    fun clearSwitchError() {
+        switchError.value = null
+    }
+
+    fun returnToCashierOrLogout(onRequireLogin: () -> Unit) {
+        val prevCashier = sessionStateHolder.state.value.previousCashier
+        if (prevCashier != null && prevCashier.isActive) {
+            sessionStateHolder.switchBackToCashier(prevCashier)
+        } else {
+            cartStateHolder.clear()
+            sessionStateHolder.logout()
+            onRequireLogin()
+        }
+    }
+
+    fun logout() {
+        cartStateHolder.clear()
+        sessionStateHolder.logout()
+    }
+}
+
+private data class NavDestinationItem(
+    val route: Any,
+    val label: String,
+    val icon: ImageVector,
+    val ownerOnly: Boolean,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PosAppRoot(
+    viewModel: AppShellViewModel = hiltViewModel(),
+) {
+    val shellState by viewModel.uiState.collectAsStateWithLifecycle()
+    val darkTheme = when (shellState.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    KasirKuPOSTheme(darkTheme = darkTheme) {
+        val navController = rememberNavController()
+        val snackbarHostState = remember { SnackbarHostState() }
+        val coroutineScope = rememberCoroutineScope()
+        var showQuickSwitchDialog by remember { mutableStateOf(false) }
+
+        val showMessage: (String) -> Unit = { msg ->
+            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+        }
+
+        val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+        val isMediumOrWider = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+        val isExpanded = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+        val isCompact = !isMediumOrWider
+        val posGridColumns = if (isExpanded) 3 else 2
+
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val currentDestination = backStackEntry?.destination
+        val isOnAuthOrCheckout = currentDestination == null ||
+            currentDestination.hasRoute<LoginRoute>() ||
+            currentDestination.hasRoute<CheckoutRoute>() ||
+            currentDestination.hasRoute<TransactionSuccessRoute>()
+
+        val currentUser = shellState.session.currentUser
+        val isOwner = currentUser?.role == UserRole.OWNER
+
+        val navItems = remember(isOwner) {
+            if (isOwner) {
+                listOf(
+                    NavDestinationItem(PosRoute, "Kasir", Icons.Default.PointOfSale, ownerOnly = false),
+                    NavDestinationItem(HistoryRoute, "Riwayat", Icons.Default.History, ownerOnly = false),
+                    NavDestinationItem(ReportsRoute, "Laporan", Icons.Default.Assessment, ownerOnly = true),
+                    NavDestinationItem(MenuManagementRoute, "Menu", Icons.Default.RestaurantMenu, ownerOnly = true),
+                    NavDestinationItem(SettingsRoute, "Pengaturan", Icons.Default.Settings, ownerOnly = true),
+                )
+            } else {
+                listOf(
+                    NavDestinationItem(PosRoute, "Kasir", Icons.Default.PointOfSale, ownerOnly = false),
+                    NavDestinationItem(HistoryRoute, "Riwayat", Icons.Default.History, ownerOnly = false),
+                )
+            }
+        }
+
+        val navigateTopLevel: (Any) -> Unit = { destination ->
+            navController.navigate(destination) {
+                popUpTo(PosRoute) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+
+        val screenTitle = when {
+            currentDestination?.hasRoute<PosRoute>() == true -> shellState.storeName.ifBlank { "Kasir" }
+            currentDestination?.hasRoute<HistoryRoute>() == true -> "Riwayat Transaksi"
+            currentDestination?.hasRoute<ReportsRoute>() == true -> "Laporan Omzet"
+            currentDestination?.hasRoute<MenuManagementRoute>() == true -> "Kelola Menu"
+            currentDestination?.hasRoute<SettingsRoute>() == true -> "Pengaturan Toko"
+            else -> "KasirKuPOS"
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                if (!isOnAuthOrCheckout && currentUser != null) {
+                    TopAppBar(
+                        title = {
+                            Row {
+                                Text(screenTitle, style = MaterialTheme.typography.titleMedium)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusBadge(
+                                    text = if (isOwner) "OWNER" else "KASIR",
+                                    containerColor = if (isOwner) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                    contentColor = if (isOwner) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        },
+                        actions = {
+                            if (isOwner) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.returnToCashierOrLogout {
+                                            navController.navigate(LoginRoute) {
+                                                popUpTo(0) { inclusive = true }
+                                            }
+                                        }
+                                        if (currentDestination?.hasRoute<MenuManagementRoute>() == true ||
+                                            currentDestination?.hasRoute<ReportsRoute>() == true ||
+                                            currentDestination?.hasRoute<SettingsRoute>() == true
+                                        ) {
+                                            navigateTopLevel(PosRoute)
+                                        }
+                                        showMessage("Beralih ke mode Kasir.")
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Icon(Icons.Default.Lock, contentDescription = "Kembali ke mode Kasir")
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.clearSwitchError()
+                                        showQuickSwitchDialog = true
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti ke mode Owner")
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    viewModel.logout()
+                                    navController.navigate(LoginRoute) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Keluar akun")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    )
+                }
+            },
+            bottomBar = {
+                if (!isOnAuthOrCheckout && isCompact && currentUser != null) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { item ->
+                            val selected = currentDestination?.hasRoute(item.route::class) == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(item.route) },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = { Text(item.label, maxLines = 1) },
+                            )
+                        }
+                        if (!isOwner) {
+                            NavigationBarItem(
+                                selected = false,
+                                onClick = {
+                                    viewModel.clearSwitchError()
+                                    showQuickSwitchDialog = true
+                                },
+                                icon = { Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti ke Owner") },
+                                label = { Text("Owner", maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (!isOnAuthOrCheckout && !isCompact && currentUser != null) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { item ->
+                            val selected = currentDestination?.hasRoute(item.route::class) == true
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(item.route) },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = { Text(item.label) },
+                            )
+                        }
+                        if (!isOwner) {
+                            NavigationRailItem(
+                                selected = false,
+                                onClick = {
+                                    viewModel.clearSwitchError()
+                                    showQuickSwitchDialog = true
+                                },
+                                icon = { Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti ke Owner") },
+                                label = { Text("Owner") },
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = LoginRoute,
+                    ) {
+                        composable<LoginRoute> {
+                            LoginScreen(
+                                onLoginSuccess = {
+                                    navController.navigate(PosRoute) {
+                                        popUpTo<LoginRoute> { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                        composable<PosRoute> {
+                            PosScreen(
+                                isSplitScreen = !isCompact,
+                                gridColumns = posGridColumns,
+                                onProceedToCheckout = { navController.navigate(CheckoutRoute) },
+                                onShowMessage = showMessage,
+                            )
+                        }
+                        composable<CheckoutRoute> {
+                            CheckoutScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenSettings = {
+                                    if (isOwner) {
+                                        navigateTopLevel(SettingsRoute)
+                                    } else {
+                                        showMessage("Pengaturan hanya dapat dibuka oleh Owner.")
+                                    }
+                                },
+                                onCheckoutSuccess = { orderId ->
+                                    navController.navigate(TransactionSuccessRoute(orderId)) {
+                                        popUpTo<PosRoute> { inclusive = false }
+                                    }
+                                },
+                                onShowMessage = showMessage,
+                            )
+                        }
+                        composable<TransactionSuccessRoute> { entry ->
+                            val args = entry.toRoute<TransactionSuccessRoute>()
+                            TransactionSuccessScreen(
+                                orderId = args.orderId,
+                                onNewOrder = {
+                                    navController.navigate(PosRoute) {
+                                        popUpTo<PosRoute> { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                        composable<HistoryRoute> {
+                            HistoryScreen(
+                                isSplitScreen = isExpanded,
+                                onShowMessage = showMessage,
+                            )
+                        }
+                        composable<MenuManagementRoute> {
+                            OwnerOnlyGuard(
+                                isOwner = isOwner,
+                                onDenied = {
+                                    showMessage("Akses ditolak. Kelola Menu khusus untuk Owner.")
+                                    navigateTopLevel(PosRoute)
+                                },
+                            ) {
+                                MenuManagementScreen(
+                                    isCompact = isCompact,
+                                    onShowMessage = showMessage,
+                                )
+                            }
+                        }
+                        composable<ReportsRoute> {
+                            OwnerOnlyGuard(
+                                isOwner = isOwner,
+                                onDenied = {
+                                    showMessage("Akses ditolak. Laporan Omzet khusus untuk Owner.")
+                                    navigateTopLevel(PosRoute)
+                                },
+                            ) {
+                                ReportsScreen(
+                                    isWideLayout = !isCompact,
+                                    onShowMessage = showMessage,
+                                )
+                            }
+                        }
+                        composable<SettingsRoute> {
+                            OwnerOnlyGuard(
+                                isOwner = isOwner,
+                                onDenied = {
+                                    showMessage("Akses ditolak. Pengaturan Toko khusus untuk Owner.")
+                                    navigateTopLevel(PosRoute)
+                                },
+                            ) {
+                                SettingsScreen(
+                                    isExpandedLayout = isExpanded,
+                                    onRestoreCompleted = {
+                                        navController.navigate(LoginRoute) {
+                                            popUpTo(0) { inclusive = true }
+                                        }
+                                    },
+                                    onShowMessage = showMessage,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showQuickSwitchDialog) {
+            QuickRoleSwitchDialog(
+                errorMessage = shellState.switchError,
+                onConfirmOwnerPin = { pin ->
+                    viewModel.switchToOwner(pin) {
+                        showQuickSwitchDialog = false
+                        showMessage("Mode Owner aktif. Keranjang pesanan tetap tersimpan.")
+                    }
+                },
+                onDismiss = {
+                    showQuickSwitchDialog = false
+                    viewModel.clearSwitchError()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OwnerOnlyGuard(
+    isOwner: Boolean,
+    onDenied: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (isOwner) {
+        content()
+    } else {
+        LaunchedEffect(Unit) {
+            onDenied()
+        }
+    }
+}

@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">KasirKuPOS</string>
+    <string name="app_tagline">Aplikasi Kasir</string>
+    <string name="login_subtitle_brand">POINT OF SALE</string>
+    <string name="mode_local_badge">Offline</string>
+    <string name="login_headline">Siapa yang bertugas hari ini?</string>
+    <string name="login_instruction">Pilih akun lalu masukkan PIN untuk masuk.</string>
+    <string name="login_default_pin_banner">PIN awal: Owner 1234 · Kasir 0000. Ubah PIN di Pengaturan.</string>
+    <string name="pin_length_hint">4 digit</string>
+    <string name="action_clear">Hapus</string>
+    <string name="action_cancel">Batal</string>
+    <string name="login_cta_cashier">Masuk ke Kasir</string>
+    <string name="login_cta_owner">Masuk sebagai Owner</string>
+    <string name="login_forgot_pin_help">PIN tersimpan di perangkat. Lupa PIN Kasir dapat direset Owner di Pengaturan.</string>
+    <string name="loading_accounts">Memuat daftar akun...</string>
+    <string name="empty_accounts_title">Belum ada akun aktif</string>
+    <string name="empty_accounts_desc">Hubungi Owner atau pulihkan data dari Backup ZIP.</string>
+    <string name="quick_switch_title">Ganti ke Mode Owner</string>
+    <string name="quick_switch_desc">Masukkan PIN Owner untuk membuka fitur manajemen. Keranjang pesanan aktif tetap tersimpan.</string>
+    <string name="quick_switch_confirm">Beralih ke Owner</string>
+</resources>

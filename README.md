@@ -6,7 +6,7 @@ Aplikasi **Point of Sale (POS)** Android *offline-first* untuk operasional kasir
 
 ## Preview
 
-> Tambahkan screenshot tampilan Home (`PosScreen`) ke `docs/previews/home-pos.png` untuk ditampilkan di sini.
+![Preview Home KasirKuPOS](docs/previews/home-pos.jpg)
 
 ---
 

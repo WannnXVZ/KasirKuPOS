@@ -63,7 +63,7 @@ class PosDatabaseProvider @Inject constructor(
             PosDatabase::class.java,
             PosDatabase.DB_NAME,
         )
-            .addMigrations(PosDatabase.MIGRATION_1_2)
+            .addMigrations(PosDatabase.MIGRATION_1_2, PosDatabase.MIGRATION_2_3)
             .addCallback(PosDatabaseCallback())
             .build()
     }

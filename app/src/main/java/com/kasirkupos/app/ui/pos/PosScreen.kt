@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
@@ -100,6 +101,15 @@ fun PosScreen(
         return
     }
 
+    val productImages = remember(state.products) {
+        state.products.associate { it.id to it.imagePath }
+    }
+    val decrementSimpleProduct: (Product) -> Unit = { product ->
+        state.cart.items
+            .firstOrNull { it.productId == product.id && it.selectedVariants.isEmpty() && it.note.isBlank() }
+            ?.let { viewModel.onUpdateCartQuantity(it.lineId, -1) }
+    }
+
     if (isSplitScreen) {
         Row(modifier = Modifier.fillMaxSize()) {
             CatalogPane(
@@ -120,6 +130,7 @@ fun PosScreen(
                 onProductLongClick = { product ->
                     availabilityToggleTarget = product
                 },
+                onDecrementProduct = decrementSimpleProduct,
                 modifier = Modifier
                     .weight(0.62f)
                     .fillMaxHeight(),
@@ -127,6 +138,7 @@ fun PosScreen(
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             CartPanel(
                 cart = state.cart,
+                productImages = productImages,
                 onOrderTypeChange = viewModel::onOrderTypeChange,
                 onCustomerNameChange = viewModel::onCustomerNameChange,
                 onUpdateQuantity = viewModel::onUpdateCartQuantity,
@@ -159,6 +171,7 @@ fun PosScreen(
                 onProductLongClick = { product ->
                     availabilityToggleTarget = product
                 },
+                onDecrementProduct = decrementSimpleProduct,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -213,6 +226,7 @@ fun PosScreen(
             ) {
                 CartPanel(
                     cart = state.cart,
+                    productImages = productImages,
                     onOrderTypeChange = viewModel::onOrderTypeChange,
                     onCustomerNameChange = viewModel::onCustomerNameChange,
                     onUpdateQuantity = viewModel::onUpdateCartQuantity,
@@ -389,8 +403,15 @@ private fun CatalogPane(
     onOpenStockSheet: () -> Unit,
     onProductClick: (Product) -> Unit,
     onProductLongClick: (Product) -> Unit,
+    onDecrementProduct: (Product) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val categoryCounts = remember(state.products) {
+        state.products.groupingBy { it.categoryId }.eachCount()
+    }
+    val cartQtyByProduct = remember(state.cart.items) {
+        state.cart.items.groupBy { it.productId }.mapValues { (_, list) -> list.sumOf { it.quantity } }
+    }
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,27 +465,19 @@ private fun CatalogPane(
             modifier = Modifier.fillMaxWidth(),
         ) {
             item {
-                FilterChip(
+                CategoryCardChip(
+                    title = "Semua",
+                    count = state.products.size,
                     selected = state.selectedCategoryId == null,
                     onClick = { onSelectCategory(null) },
-                    label = { Text("Semua") },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.primary,
-                    ),
                 )
             }
             items(state.categories, key = { it.id }) { category ->
-                FilterChip(
+                CategoryCardChip(
+                    title = category.name,
+                    count = categoryCounts[category.id] ?: 0,
                     selected = state.selectedCategoryId == category.id,
                     onClick = { onSelectCategory(category.id) },
-                    label = { Text(category.name) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.primary,
-                    ),
                 )
             }
         }
@@ -498,13 +511,55 @@ private fun CatalogPane(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(filtered, key = { it.id }) { product ->
+                    val qtyInCart = cartQtyByProduct[product.id] ?: 0
                     ProductCatalogCard(
                         product = product,
+                        qtyInCart = qtyInCart,
                         onClick = { onProductClick(product) },
                         onLongClick = { onProductLongClick(product) },
+                        onDecrement = { onDecrementProduct(product) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CategoryCardChip(
+    title: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier
+            .widthIn(min = 104.dp)
+            .heightIn(min = 54.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$count menu",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -513,18 +568,24 @@ private fun CatalogPane(
 @Composable
 private fun ProductCatalogCard(
     product: Product,
+    qtyInCart: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDecrement: () -> Unit,
 ) {
     val context = LocalContext.current
     val imageFile = remember(product.imagePath) {
         product.imagePath?.takeIf { it.isNotBlank() }?.let { File(context.filesDir, it) }
     }
+    val inCart = qtyInCart > 0 && product.isAvailable
 
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = if (inCart) 1.5.dp else 1.dp,
+            color = if (inCart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (product.isAvailable) 1f else 0.6f)
@@ -538,7 +599,7 @@ private fun ProductCatalogCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(4f / 3f)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -553,14 +614,14 @@ private fun ProductCatalogCard(
                     Text(
                         text = (product.categoryName ?: "MENU").uppercase(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = product.name,
@@ -588,8 +649,71 @@ private fun ProductCatalogCard(
                         product.variantGroups.isNotEmpty() -> StatusBadge(
                             text = "VARIAN",
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
+                    }
+                }
+
+                if (product.isAvailable) {
+                    if (inCart && product.variantGroups.isEmpty()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp)
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = onDecrement,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Remove,
+                                        contentDescription = "Kurangi ${product.name}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Text(
+                                    text = qtyInCart.toString(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                IconButton(
+                                    onClick = onClick,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Tambah ${product.name}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            onClick = onClick,
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (inCart) "+ Tambah ($qtyInCart)" else "+ Tambah",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -627,6 +751,7 @@ private fun OrderTypeSelector(
 @Composable
 private fun CartPanel(
     cart: CartState,
+    productImages: Map<Long, String?>,
     onOrderTypeChange: (OrderType) -> Unit,
     onCustomerNameChange: (String) -> Unit,
     onUpdateQuantity: (String, Int) -> Unit,
@@ -702,6 +827,7 @@ private fun CartPanel(
                 items(cart.items, key = { it.lineId }) { item ->
                     CartItemRow(
                         item = item,
+                        imagePath = productImages[item.productId],
                         onIncrement = { onUpdateQuantity(item.lineId, +1) },
                         onDecrement = { onUpdateQuantity(item.lineId, -1) },
                         onRemove = { onRemoveItem(item.lineId) },
@@ -751,16 +877,44 @@ private fun CartPanel(
 @Composable
 private fun CartItemRow(
     item: CartItem,
+    imagePath: String?,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val imageFile = remember(imagePath) {
+        imagePath?.takeIf { it.isNotBlank() }?.let { File(context.filesDir, it) }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (imageFile != null && imageFile.exists()) {
+                    AsyncImage(
+                        model = imageFile,
+                        contentDescription = item.productName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = item.productName.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.productName,

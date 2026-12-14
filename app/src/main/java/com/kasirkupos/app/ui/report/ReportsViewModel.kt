@@ -11,6 +11,8 @@ import com.kasirkupos.app.data.repository.StoreSettingsRepository
 import com.kasirkupos.app.data.repository.UserRepository
 import com.kasirkupos.app.domain.model.ReportSummary
 import com.kasirkupos.app.domain.model.User
+import com.kasirkupos.app.domain.model.UserRole
+import com.kasirkupos.app.domain.session.SessionStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +58,13 @@ class ReportsViewModel @Inject constructor(
     private val storeSettingsRepository: StoreSettingsRepository,
     userRepository: UserRepository,
     private val pdfReportWriter: PdfReportWriter,
+    private val sessionStateHolder: SessionStateHolder,
 ) : ViewModel() {
+    private fun ensureOwner(onDenied: (String) -> Unit): Boolean {
+        if (sessionStateHolder.state.value.currentUser?.role == UserRole.OWNER) return true
+        onDenied("Akses ditolak. Laporan hanya untuk Owner.")
+        return false
+    }
     private val filterState = MutableStateFlow(ReportFilterSelection())
     private val exportState = MutableStateFlow(ExportLocalState())
 
@@ -96,6 +104,7 @@ class ReportsViewModel @Inject constructor(
 
     fun selectCashier(cashierId: Long?) {
         filterState.update { it.copy(cashierId = cashierId) }
+        exportState.update { it.copy(dateError = null) }
     }
 
     fun applyCustomDates(start: LocalDate, end: LocalDate) {
@@ -108,9 +117,18 @@ class ReportsViewModel @Inject constructor(
     }
 
     fun savePdfToUri(uri: Uri, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
+        var shouldProceed = false
+        exportState.update { state ->
+            if (state.isExporting) state else {
+                shouldProceed = true
+                state.copy(isExporting = true)
+            }
+        }
+        if (!shouldProceed) return
+
         val current = uiState.value
         viewModelScope.launch {
-            exportState.update { it.copy(isExporting = true) }
             val (startMillis, endMillis) = DateRangeHelper.toEpochRange(current.startDate, current.endDate)
             val settings = storeSettingsRepository.getSettings()
             val orders = reportRepository.getCompletedOrdersInRange(startMillis, endMillis, current.selectedCashierId)
@@ -130,9 +148,18 @@ class ReportsViewModel @Inject constructor(
     }
 
     fun createSharePdf(onReady: (Uri) -> Unit, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
+        var shouldProceed = false
+        exportState.update { state ->
+            if (state.isExporting) state else {
+                shouldProceed = true
+                state.copy(isExporting = true)
+            }
+        }
+        if (!shouldProceed) return
+
         val current = uiState.value
         viewModelScope.launch {
-            exportState.update { it.copy(isExporting = true) }
             val (startMillis, endMillis) = DateRangeHelper.toEpochRange(current.startDate, current.endDate)
             val settings = storeSettingsRepository.getSettings()
             val orders = reportRepository.getCompletedOrdersInRange(startMillis, endMillis, current.selectedCashierId)

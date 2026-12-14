@@ -8,10 +8,12 @@ import com.kasirkupos.app.domain.model.StoreSettings
 import com.kasirkupos.app.domain.model.ThemeMode
 import com.kasirkupos.app.domain.model.User
 import com.kasirkupos.app.domain.model.UserRole
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,7 +42,7 @@ class UserRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "Nama kasir wajib diisi." }
-        val hash = PinHasher.hash(pin)
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin) }
         return databaseProvider.get().userDao().insert(
             UserEntity(
                 name = trimmed,
@@ -55,7 +57,7 @@ class UserRepository @Inject constructor(
     }
 
     suspend fun changePin(userId: Long, newPin: String) {
-        val hash = PinHasher.hash(newPin)
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(newPin) }
         databaseProvider.get().userDao().updatePin(userId, hash, System.currentTimeMillis())
     }
 
@@ -135,7 +137,7 @@ class StoreSettingsRepository @Inject constructor(
     )
 
     private fun defaultSettings() = StoreSettings(
-        storeName = "Kedai Kopi KasirKu",
+        storeName = "KasirKuPOS",
         storeAddress = "",
         qrisImagePath = null,
         bankName = "",

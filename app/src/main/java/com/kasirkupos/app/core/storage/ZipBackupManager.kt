@@ -1,6 +1,7 @@
 package com.kasirkupos.app.core.storage
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.kasirkupos.app.BuildConfig
 import com.kasirkupos.app.data.local.PosDatabase
@@ -139,10 +140,14 @@ class ZipBackupManager @Inject constructor(
             require(manifestFile.exists()) { "File manifest.json tidak ditemukan di dalam backup ZIP." }
             require(stagedDbFile.exists()) { "File database pos.db tidak ditemukan di dalam backup ZIP." }
 
+            require(manifestFile.length() <= MAX_MANIFEST_BYTES) {
+                "Ukuran manifest.json melebihi batas aman."
+            }
             val manifest = BackupZipValidator.parseAndValidateManifest(manifestFile.readText(Charsets.UTF_8))
             require(BackupZipValidator.hasValidSqliteHeader(stagedDbFile)) {
                 "File database di dalam backup rusak atau bukan format SQLite yang valid."
             }
+            verifySqliteQuickCheck(stagedDbFile)
 
             val targetDb = databaseProvider.databaseFile()
             val targetImagesDir = imageStorage.imagesDir()
@@ -195,12 +200,28 @@ class ZipBackupManager @Inject constructor(
         }
     }
 
+    private fun verifySqliteQuickCheck(dbFile: File) {
+        SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                val result = if (cursor.moveToFirst()) cursor.getString(0) else null
+                require(result.equals("ok", ignoreCase = true)) {
+                    "Database di dalam backup gagal pemeriksaan integritas."
+                }
+            }
+        }
+    }
+
     private fun extractSafely(inputStream: InputStream, stagingDir: File) {
         var entryCount = 0
+        var totalBytes = 0L
+        val buffer = ByteArray(8192)
         ZipInputStream(inputStream).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 entryCount += 1
+                require(entryCount <= MAX_ENTRY_COUNT) {
+                    "Jumlah berkas di dalam backup melebihi batas aman."
+                }
                 val name = entry.name
                 val targetFile = BackupZipValidator.resolveSafeEntryFile(stagingDir, name)
                 if (!BackupZipValidator.isAllowedEntry(name)) {
@@ -209,13 +230,41 @@ class ZipBackupManager @Inject constructor(
                 if (entry.isDirectory) {
                     targetFile.mkdirs()
                 } else {
+                    val maxEntryBytes = when {
+                        name == "manifest.json" -> MAX_MANIFEST_BYTES
+                        name == PosDatabase.DB_NAME -> MAX_DB_BYTES
+                        else -> MAX_IMAGE_BYTES
+                    }
                     targetFile.parentFile?.mkdirs()
-                    FileOutputStream(targetFile).use { out -> zip.copyTo(out) }
+                    var entryBytes = 0L
+                    FileOutputStream(targetFile).use { out ->
+                        while (true) {
+                            val read = zip.read(buffer)
+                            if (read <= 0) break
+                            entryBytes += read
+                            totalBytes += read
+                            require(entryBytes <= maxEntryBytes) {
+                                "Ukuran berkas $name melebihi batas aman."
+                            }
+                            require(totalBytes <= MAX_TOTAL_EXTRACTED_BYTES) {
+                                "Total ukuran ekstraksi backup melebihi batas aman."
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
             }
         }
         require(entryCount > 0) { "Berkas ZIP kosong atau rusak." }
+    }
+
+    companion object {
+        private const val MAX_ENTRY_COUNT = 2_000
+        private const val MAX_MANIFEST_BYTES = 64L * 1024L
+        private const val MAX_DB_BYTES = 50L * 1024L * 1024L
+        private const val MAX_IMAGE_BYTES = 10L * 1024L * 1024L
+        private const val MAX_TOTAL_EXTRACTED_BYTES = 200L * 1024L * 1024L
     }
 }

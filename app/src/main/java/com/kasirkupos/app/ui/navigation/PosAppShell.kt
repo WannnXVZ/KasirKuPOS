@@ -1,13 +1,24 @@
 package com.kasirkupos.app.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Assessment
@@ -18,19 +29,20 @@ import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,8 +51,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -55,6 +69,7 @@ import androidx.navigation.toRoute
 import androidx.window.core.layout.WindowSizeClass
 import com.kasirkupos.app.core.ui.StatusBadge
 import com.kasirkupos.app.data.repository.StoreSettingsRepository
+import com.kasirkupos.app.data.repository.UserRepository
 import com.kasirkupos.app.domain.model.ThemeMode
 import com.kasirkupos.app.domain.model.UserRole
 import com.kasirkupos.app.domain.session.CartStateHolder
@@ -93,6 +108,7 @@ class AppShellViewModel @Inject constructor(
     private val sessionStateHolder: SessionStateHolder,
     private val cartStateHolder: CartStateHolder,
     storeSettingsRepository: StoreSettingsRepository,
+    private val userRepository: UserRepository,
     private val pinAuthUseCase: PinAuthUseCase,
 ) : ViewModel() {
     private val switchError = MutableStateFlow<String?>(null)
@@ -130,14 +146,25 @@ class AppShellViewModel @Inject constructor(
         switchError.value = null
     }
 
-    fun returnToCashierOrLogout(onRequireLogin: () -> Unit) {
-        val prevCashier = sessionStateHolder.state.value.previousCashier
-        if (prevCashier != null && prevCashier.isActive) {
-            sessionStateHolder.switchBackToCashier(prevCashier)
-        } else {
-            cartStateHolder.clear()
-            sessionStateHolder.logout()
-            onRequireLogin()
+    fun returnToCashierOrLogout(
+        onPrepareCashierRoute: () -> Unit,
+        onSwitchedToCashier: () -> Unit,
+        onRequireLogin: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            val prevCashier = sessionStateHolder.state.value.previousCashier
+            val liveCashier = prevCashier?.let { userRepository.getEntityById(it.id) }
+            if (prevCashier != null && liveCashier != null && liveCashier.isActive) {
+                onPrepareCashierRoute()
+                sessionStateHolder.switchBackToCashier(
+                    prevCashier.copy(name = liveCashier.name, isActive = liveCashier.isActive),
+                )
+                onSwitchedToCashier()
+            } else {
+                cartStateHolder.clear()
+                sessionStateHolder.logout()
+                onRequireLogin()
+            }
         }
     }
 
@@ -192,6 +219,14 @@ fun PosAppRoot(
         val currentUser = shellState.session.currentUser
         val isOwner = currentUser?.role == UserRole.OWNER
 
+        LaunchedEffect(currentUser, currentDestination) {
+            if (currentUser == null && currentDestination != null && !currentDestination.hasRoute<LoginRoute>()) {
+                navController.navigate(LoginRoute) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        }
+
         val navItems = remember(isOwner) {
             if (isOwner) {
                 listOf(
@@ -233,8 +268,14 @@ fun PosAppRoot(
                 if (!isOnAuthOrCheckout && currentUser != null) {
                     TopAppBar(
                         title = {
-                            Row {
-                                Text(screenTitle, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = screenTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 StatusBadge(
                                     text = if (isOwner) "OWNER" else "KASIR",
@@ -255,18 +296,24 @@ fun PosAppRoot(
                             if (isOwner) {
                                 IconButton(
                                     onClick = {
-                                        viewModel.returnToCashierOrLogout {
-                                            navController.navigate(LoginRoute) {
-                                                popUpTo(0) { inclusive = true }
-                                            }
-                                        }
-                                        if (currentDestination?.hasRoute<MenuManagementRoute>() == true ||
-                                            currentDestination?.hasRoute<ReportsRoute>() == true ||
-                                            currentDestination?.hasRoute<SettingsRoute>() == true
-                                        ) {
-                                            navigateTopLevel(PosRoute)
-                                        }
-                                        showMessage("Beralih ke mode Kasir.")
+                                        viewModel.returnToCashierOrLogout(
+                                            onPrepareCashierRoute = {
+                                                if (currentDestination?.hasRoute<MenuManagementRoute>() == true ||
+                                                    currentDestination?.hasRoute<ReportsRoute>() == true ||
+                                                    currentDestination?.hasRoute<SettingsRoute>() == true
+                                                ) {
+                                                    navigateTopLevel(PosRoute)
+                                                }
+                                            },
+                                            onSwitchedToCashier = {
+                                                showMessage("Beralih ke mode Kasir.")
+                                            },
+                                            onRequireLogin = {
+                                                navController.navigate(LoginRoute) {
+                                                    popUpTo(0) { inclusive = true }
+                                                }
+                                            },
+                                        )
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
@@ -334,28 +381,45 @@ fun PosAppRoot(
                     .padding(innerPadding),
             ) {
                 if (!isOnAuthOrCheckout && !isCompact && currentUser != null) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                        navItems.forEach { item ->
-                            val selected = currentDestination?.hasRoute(item.route::class) == true
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(item.route) },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label) },
-                            )
-                        }
-                        if (!isOwner) {
-                            NavigationRailItem(
-                                selected = false,
-                                onClick = {
-                                    viewModel.clearSwitchError()
-                                    showQuickSwitchDialog = true
+                    PosSidebar(
+                        storeName = shellState.storeName.ifBlank { "KasirKuPOS" },
+                        userName = currentUser.name,
+                        isOwner = isOwner,
+                        navItems = navItems,
+                        isRouteSelected = { route -> currentDestination?.hasRoute(route::class) == true },
+                        onNavigate = navigateTopLevel,
+                        onQuickSwitchOwner = {
+                            viewModel.clearSwitchError()
+                            showQuickSwitchDialog = true
+                        },
+                        onReturnCashierOrLogout = {
+                            viewModel.returnToCashierOrLogout(
+                                onPrepareCashierRoute = {
+                                    if (currentDestination?.hasRoute<MenuManagementRoute>() == true ||
+                                        currentDestination?.hasRoute<ReportsRoute>() == true ||
+                                        currentDestination?.hasRoute<SettingsRoute>() == true
+                                    ) {
+                                        navigateTopLevel(PosRoute)
+                                    }
                                 },
-                                icon = { Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti ke Owner") },
-                                label = { Text("Owner") },
+                                onSwitchedToCashier = {
+                                    showMessage("Beralih ke mode Kasir.")
+                                },
+                                onRequireLogin = {
+                                    navController.navigate(LoginRoute) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
                             )
-                        }
-                    }
+                        },
+                        onLogout = {
+                            viewModel.logout()
+                            navController.navigate(LoginRoute) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        },
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -480,6 +544,203 @@ fun PosAppRoot(
                     showQuickSwitchDialog = false
                     viewModel.clearSwitchError()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosSidebar(
+    storeName: String,
+    userName: String,
+    isOwner: Boolean,
+    navItems: List<NavDestinationItem>,
+    isRouteSelected: (Any) -> Boolean,
+    onNavigate: (Any) -> Unit,
+    onQuickSwitchOwner: () -> Unit,
+    onReturnCashierOrLogout: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .width(208.dp)
+            .fillMaxHeight(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = storeName.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = storeName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "POINT OF SALE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.size(6.dp))
+
+                navItems.forEach { item ->
+                    val selected = isRouteSelected(item.route)
+                    SidebarNavPill(
+                        label = item.label,
+                        icon = item.icon,
+                        selected = selected,
+                        onClick = { onNavigate(item.route) },
+                    )
+                }
+
+                if (!isOwner) {
+                    SidebarNavPill(
+                        label = "Mode Owner",
+                        icon = Icons.Default.SwapHoriz,
+                        selected = false,
+                        onClick = onQuickSwitchOwner,
+                    )
+                } else {
+                    SidebarNavPill(
+                        label = "Mode Kasir",
+                        icon = Icons.Default.Lock,
+                        selected = false,
+                        onClick = onReturnCashierOrLogout,
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = userName.take(1).uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (isOwner) "Owner" else "Kasir",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .clickable(onClick = onLogout)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = "Keluar akun",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Keluar",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

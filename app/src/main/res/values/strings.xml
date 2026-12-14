@@ -5,7 +5,7 @@
     <string name="mode_local_badge">Offline</string>
     <string name="login_headline">Siapa yang bertugas hari ini?</string>
     <string name="login_instruction">Pilih akun lalu masukkan PIN untuk masuk.</string>
-    <string name="login_default_pin_banner">PIN awal: Owner 1234 · Kasir 0000. Ubah PIN di Pengaturan.</string>
+    <string name="login_default_pin_banner">Masih memakai PIN bawaan. Segera ubah PIN di Pengaturan demi keamanan.</string>
     <string name="pin_length_hint">4 digit</string>
     <string name="action_clear">Hapus</string>
     <string name="action_cancel">Batal</string>

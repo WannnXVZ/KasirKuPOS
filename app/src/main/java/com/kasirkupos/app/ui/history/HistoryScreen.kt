@@ -293,7 +293,17 @@ private fun HistoryListPane(
                     onClick = {
                         onMethodFilterChange(if (state.methodFilter == PaymentMethod.QRIS_STATIC) null else PaymentMethod.QRIS_STATIC)
                     },
-                    label = { Text("QRIS") },
+                    label = { Text("QRIS Statis") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+            item {
+                FilterChip(
+                    selected = state.methodFilter == PaymentMethod.QRIS_DYNAMIC,
+                    onClick = {
+                        onMethodFilterChange(if (state.methodFilter == PaymentMethod.QRIS_DYNAMIC) null else PaymentMethod.QRIS_DYNAMIC)
+                    },
+                    label = { Text("QRIS Dinamis") },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -370,7 +380,7 @@ private fun HistoryListPane(
                                         containerColor = if (isVoid) MaterialTheme.colorScheme.errorContainer
                                         else MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = if (isVoid) MaterialTheme.colorScheme.onErrorContainer
-                                        else MaterialTheme.colorScheme.primary,
+                                        else MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
                                 }
                             }

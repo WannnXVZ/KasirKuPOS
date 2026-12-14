@@ -80,8 +80,8 @@ fun SettingsScreen(
     var changePinUser by remember { mutableStateOf<User?>(null) }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
-    LaunchedEffect(state.settings.updatedAt, state.isLoading) {
-        if (!state.isLoading && state.settings.updatedAt != syncedTimestamp) {
+    LaunchedEffect(state.isLoading) {
+        if (!state.isLoading && syncedTimestamp == -1L) {
             storeName = state.settings.storeName
             storeAddress = state.settings.storeAddress
             bankName = state.settings.bankName

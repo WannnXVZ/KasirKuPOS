@@ -553,7 +553,7 @@ private fun QrisFullScreenDialog(
         // Pure white quiet-zone guarantees scanner legibility in both Light and Dark themes
         Surface(
             color = Color.White,
-            contentColor = Color(0xFF1B2922),
+            contentColor = Color(0xFF3E2522),
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
@@ -573,12 +573,12 @@ private fun QrisFullScreenDialog(
                         modifier = Modifier.heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.small,
                     ) {
-                        Text("Kembali", color = Color(0xFF1B2922))
+                        Text("Kembali", color = Color(0xFF3E2522))
                     }
                     StatusBadge(
                         text = "QRIS STATIS",
-                        containerColor = Color(0xFFD9EEE1),
-                        contentColor = Color(0xFF245B49),
+                        containerColor = Color(0xFFFFE0B2),
+                        contentColor = Color(0xFF3E2522),
                     )
                 }
 
@@ -589,22 +589,22 @@ private fun QrisFullScreenDialog(
                     Text(
                         text = storeName.ifBlank { "KasirKuPOS" },
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color(0xFF1B2922),
+                        color = Color(0xFF3E2522),
                     )
                     Text(
                         text = "TOTAL TAGIHAN",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF4B6350),
+                        color = Color(0xFF6E5248),
                     )
                     Text(
                         text = RupiahFormatter.format(totalAmount),
                         style = MaterialTheme.typography.displayMedium,
-                        color = Color(0xFF1B2922),
+                        color = Color(0xFF3E2522),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFD6DED8)),
+                        border = BorderStroke(1.dp, Color(0xFFE5D2BF)),
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .widthIn(max = 320.dp)
@@ -623,7 +623,7 @@ private fun QrisFullScreenDialog(
                     Text(
                         text = "Arahkan kamera ke kode QR dan pastikan nominal sesuai.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF4B6350),
+                        color = Color(0xFF6E5248),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -651,6 +651,7 @@ fun TransactionSuccessScreen(
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val order by viewModel.completedOrder.collectAsStateWithLifecycle()
+    val orderNotFound by viewModel.orderNotFound.collectAsStateWithLifecycle()
 
     LaunchedEffect(orderId) {
         viewModel.loadCompletedOrder(orderId)
@@ -658,6 +659,16 @@ fun TransactionSuccessScreen(
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { innerPadding ->
         val record = order
+        if (orderNotFound) {
+            EmptyStateView(
+                title = "Transaksi tidak ditemukan",
+                description = "Data transaksi tidak dapat dimuat.",
+                ctaLabel = "Kembali ke Kasir",
+                onCtaClick = onNewOrder,
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         if (record == null) {
             LoadingStateView(
                 label = "Menyiapkan ringkasan transaksi...",

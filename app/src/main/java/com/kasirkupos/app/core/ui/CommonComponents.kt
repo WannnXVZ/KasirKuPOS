@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -152,6 +153,8 @@ fun PosNumpad(
     secondaryLabel: String,
     secondaryOnLeft: Boolean,
     modifier: Modifier = Modifier,
+    keyMinHeight: androidx.compose.ui.unit.Dp = 52.dp,
+    fillHeight: Boolean = false,
 ) {
     val rows = listOf(
         listOf("1", "2", "3"),
@@ -162,55 +165,64 @@ fun PosNumpad(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val rowModifier = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()
+        val keyHeightModifier = if (fillHeight) Modifier.fillMaxHeight() else Modifier
         rows.forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = rowModifier,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 row.forEach { digit ->
                     NumpadKey(
                         label = digit,
                         onClick = { onDigit(digit) },
-                        modifier = Modifier.weight(1f),
+                        minHeight = keyMinHeight,
+                        modifier = Modifier.weight(1f).then(keyHeightModifier),
                     )
                 }
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = rowModifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (secondaryOnLeft) {
                 NumpadKey(
                     label = secondaryLabel,
                     onClick = onSecondaryAction,
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
                 NumpadKey(
                     label = "0",
                     onClick = { onDigit("0") },
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
                 NumpadIconKey(
                     onClick = onBackspace,
                     contentDescription = "Hapus satu digit",
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
             } else {
                 NumpadIconKey(
                     onClick = onBackspace,
                     contentDescription = "Hapus satu digit",
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
                 NumpadKey(
                     label = "0",
                     onClick = { onDigit("0") },
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
                 NumpadKey(
                     label = secondaryLabel,
                     onClick = onSecondaryAction,
-                    modifier = Modifier.weight(1f),
+                    minHeight = keyMinHeight,
+                    modifier = Modifier.weight(1f).then(keyHeightModifier),
                 )
             }
         }
@@ -221,11 +233,12 @@ fun PosNumpad(
 private fun NumpadKey(
     label: String,
     onClick: () -> Unit,
+    minHeight: androidx.compose.ui.unit.Dp = 52.dp,
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 52.dp),
+        modifier = modifier.heightIn(min = minHeight),
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -245,11 +258,12 @@ private fun NumpadKey(
 private fun NumpadIconKey(
     onClick: () -> Unit,
     contentDescription: String,
+    minHeight: androidx.compose.ui.unit.Dp = 52.dp,
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 52.dp),
+        modifier = modifier.heightIn(min = minHeight),
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(

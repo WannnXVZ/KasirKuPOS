@@ -83,6 +83,9 @@ class CheckoutViewModel @Inject constructor(
     private val _completedOrder = MutableStateFlow<OrderRecord?>(null)
     val completedOrder: StateFlow<OrderRecord?> = _completedOrder.asStateFlow()
 
+    private val _orderNotFound = MutableStateFlow(false)
+    val orderNotFound: StateFlow<Boolean> = _orderNotFound.asStateFlow()
+
     fun selectMethod(method: PaymentMethod) {
         localState.update { it.copy(selectedMethod = method, errorMessage = null) }
     }
@@ -111,14 +114,23 @@ class CheckoutViewModel @Inject constructor(
     }
 
     fun confirmCheckout(onSuccess: (Long) -> Unit) {
+        var shouldProceed = false
+        localState.update { state ->
+            if (state.isSubmitting) {
+                state
+            } else {
+                shouldProceed = true
+                state.copy(isSubmitting = true, errorMessage = null)
+            }
+        }
+        if (!shouldProceed) return
+
         val current = uiState.value
-        if (current.isSubmitting) return
         val amountPaid = when (current.selectedMethod) {
             PaymentMethod.CASH -> current.cashAmountPaid
             else -> current.cart.totalAmount
         }
         viewModelScope.launch {
-            localState.update { it.copy(isSubmitting = true, errorMessage = null) }
             when (val result = checkoutUseCase(current.selectedMethod, amountPaid)) {
                 is CheckoutOutcome.Success -> {
                     localState.update {
@@ -128,7 +140,7 @@ class CheckoutViewModel @Inject constructor(
                 }
                 is CheckoutOutcome.Error -> {
                     localState.update {
-                        it.copy(isSubmitting = false, errorMessage = result.message)
+                        it.copy(isSubmitting = false, showQrisFullScreen = false, errorMessage = result.message)
                     }
                 }
             }
@@ -137,7 +149,10 @@ class CheckoutViewModel @Inject constructor(
 
     fun loadCompletedOrder(orderId: Long) {
         viewModelScope.launch {
-            _completedOrder.value = orderRepository.getOrderById(orderId)
+            _orderNotFound.value = false
+            val loaded = orderRepository.getOrderById(orderId)
+            _completedOrder.value = loaded
+            _orderNotFound.value = loaded == null
         }
     }
 

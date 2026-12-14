@@ -55,6 +55,7 @@ class PdfReportWriter @Inject constructor(
     ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
             val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            reportsDir.listFiles()?.forEach { old -> if (old.isFile) old.delete() }
             val safeScope = cashierScopeLabel
                 .lowercase()
                 .replace(Regex("[^a-z0-9]+"), "_")
@@ -85,30 +86,30 @@ class PdfReportWriter @Inject constructor(
             val contentWidth = pageWidth - margin * 2
 
             val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1B2922")
+                color = Color.parseColor("#3E2522")
                 textSize = 18f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#245B49")
+                color = Color.parseColor("#8C6E63")
                 textSize = 12f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1B2922")
+                color = Color.parseColor("#3E2522")
                 textSize = 10f
             }
             val boldBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1B2922")
+                color = Color.parseColor("#3E2522")
                 textSize = 10f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#4B6350")
+                color = Color.parseColor("#6E5248")
                 textSize = 9.5f
             }
             val linePaint = Paint().apply {
-                color = Color.parseColor("#D6DED8")
+                color = Color.parseColor("#E5D2BF")
                 strokeWidth = 1f
             }
 

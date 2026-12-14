@@ -21,29 +21,56 @@ class LocalImageStorage @Inject constructor(
 
     fun resolveFile(relativePath: String?): File? {
         if (relativePath.isNullOrBlank()) return null
-        val candidate = File(context.filesDir, relativePath)
+        val baseDir = imagesDir().canonicalFile
+        val candidate = File(context.filesDir, relativePath).canonicalFile
+        if (!candidate.path.startsWith(baseDir.path + File.separator)) return null
         return candidate.takeIf { it.exists() && it.isFile }
     }
 
     suspend fun importFromUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            } ?: error("Gambar tidak dapat dibaca.")
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                "Berkas bukan gambar yang valid."
+            }
+
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_IMAGE_DIMENSION)
+            }
             val decoded = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+                BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: error("Gambar tidak dapat dibaca.")
 
-            val resized = scaleDownIfNeeded(decoded, MAX_IMAGE_DIMENSION)
-            val fileName = "${UUID.randomUUID()}.jpg"
-            val destFile = File(imagesDir(), fileName)
-            FileOutputStream(destFile).use { out ->
-                if (!resized.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
-                    error("Gagal menyimpan gambar ke penyimpanan lokal.")
+            var resized: Bitmap? = null
+            try {
+                resized = scaleDownIfNeeded(decoded, MAX_IMAGE_DIMENSION)
+                val fileName = "${UUID.randomUUID()}.jpg"
+                val destFile = File(imagesDir(), fileName)
+                FileOutputStream(destFile).use { out ->
+                    if (!resized.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                        error("Gagal menyimpan gambar ke penyimpanan lokal.")
+                    }
                 }
+                "$IMAGES_DIR_NAME/$fileName"
+            } finally {
+                if (resized != null && resized !== decoded) resized.recycle()
+                decoded.recycle()
             }
-            if (resized !== decoded) resized.recycle()
-            decoded.recycle()
-            "$IMAGES_DIR_NAME/$fileName"
         }
+    }
+
+    private fun calculateInSampleSize(width: Int, height: Int, targetMax: Int): Int {
+        var sampleSize = 1
+        var maxSide = maxOf(width, height)
+        while (maxSide / 2 >= targetMax) {
+            sampleSize *= 2
+            maxSide /= 2
+        }
+        return sampleSize
     }
 
     private fun scaleDownIfNeeded(bitmap: Bitmap, maxDimension: Int): Bitmap {

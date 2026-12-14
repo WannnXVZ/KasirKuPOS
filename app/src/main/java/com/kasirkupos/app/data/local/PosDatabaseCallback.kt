@@ -59,12 +59,12 @@ class PosDatabaseCallback : RoomDatabase.Callback() {
                     SQLiteDatabase.CONFLICT_REPLACE,
                     ContentValues().apply {
                         put("id", 1)
-                        put("store_name", "Kedai Kopi KasirKu")
+                        put("store_name", "KasirKuPOS")
                         put("store_address", "Jl. Merdeka No. 18")
                         putNull("qris_image_path")
                         put("bank_name", "BCA")
                         put("bank_account_number", "1234567890")
-                        put("bank_account_holder", "Kedai Kopi KasirKu")
+                        put("bank_account_holder", "KasirKuPOS")
                         put("theme_mode", "LIGHT")
                         put("updated_at", now)
                     },

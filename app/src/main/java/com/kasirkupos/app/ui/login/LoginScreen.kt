@@ -5,9 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,168 +76,257 @@ fun LoginScreen(
                 modifier = Modifier.padding(innerPadding),
             )
             else -> {
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 520.dp)
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
+                    val isTabletLayout = maxWidth >= 680.dp
+                    if (isTabletLayout) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 24.dp, vertical = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                LoginAccountDetailsSection(
+                                    state = state,
+                                    onSelectUser = viewModel::selectUser,
                                 )
                                 Text(
-                                    text = stringResource(R.string.login_subtitle_brand),
+                                    text = stringResource(R.string.login_forgot_pin_help),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            StatusBadge(
-                                text = stringResource(R.string.mode_local_badge),
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.login_headline),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = stringResource(R.string.login_instruction),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (state.hasDefaultPinUsers) {
-                            Surface(
-                                color = KasirKuTheme.extendedColors.infoContainer,
-                                contentColor = KasirKuTheme.extendedColors.onInfoContainer,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.login_default_pin_banner),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            items(state.users, key = { it.id }) { user ->
-                                val isSelected = state.selectedUser?.id == user.id
-                                AccountRoleCard(
-                                    user = user,
-                                    selected = isSelected,
-                                    onClick = { viewModel.selectUser(user.id) },
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    val roleLabel = if (state.selectedUser?.role == UserRole.OWNER) "Owner" else "Kasir"
-                                    Text(
-                                        text = "Masukkan PIN $roleLabel",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.pin_length_hint),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
-                                PinDotsIndicator(
-                                    length = state.pinInput.length,
-                                    maxDigits = 4,
-                                )
-
-                                if (state.errorMessage != null) {
-                                    Text(
-                                        text = state.errorMessage!!,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.error,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-
-                                PosNumpad(
+                                LoginPinSection(
+                                    state = state,
+                                    fillAvailableHeight = true,
                                     onDigit = viewModel::appendDigit,
                                     onBackspace = viewModel::backspace,
-                                    onSecondaryAction = viewModel::clearPin,
-                                    secondaryLabel = stringResource(R.string.action_clear),
-                                    secondaryOnLeft = false,
+                                    onClearPin = viewModel::clearPin,
+                                    onSubmit = { viewModel.submitLogin(onLoginSuccess) },
                                 )
                             }
                         }
-
-                        Button(
-                            onClick = { viewModel.submitLogin(onLoginSuccess) },
-                            enabled = state.pinInput.length == 4 && !state.isSubmitting,
+                    } else {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 54.dp),
-                            shape = MaterialTheme.shapes.small,
+                                .widthIn(max = 520.dp)
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            val roleCta = if (state.selectedUser?.role == UserRole.OWNER) {
-                                stringResource(R.string.login_cta_owner)
-                            } else {
-                                stringResource(R.string.login_cta_cashier)
-                            }
-                            Text(text = roleCta, style = MaterialTheme.typography.labelLarge)
+                            LoginAccountDetailsSection(
+                                state = state,
+                                onSelectUser = viewModel::selectUser,
+                            )
+                            LoginPinSection(
+                                state = state,
+                                onDigit = viewModel::appendDigit,
+                                onBackspace = viewModel::backspace,
+                                onClearPin = viewModel::clearPin,
+                                onSubmit = { viewModel.submitLogin(onLoginSuccess) },
+                            )
+                            Text(
+                                text = stringResource(R.string.login_forgot_pin_help),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                            )
                         }
-
-                        Text(
-                            text = stringResource(R.string.login_forgot_pin_help),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoginAccountDetailsSection(
+    state: LoginUiState,
+    onSelectUser: (Long) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.login_subtitle_brand),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        StatusBadge(
+            text = stringResource(R.string.mode_local_badge),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.login_headline),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(R.string.login_instruction),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (state.hasDefaultPinUsers) {
+        Surface(
+            color = KasirKuTheme.extendedColors.infoContainer,
+            contentColor = KasirKuTheme.extendedColors.onInfoContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.login_default_pin_banner),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+    }
+
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        items(state.users, key = { it.id }) { user ->
+            val isSelected = state.selectedUser?.id == user.id
+            AccountRoleCard(
+                user = user,
+                selected = isSelected,
+                onClick = { onSelectUser(user.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.LoginPinSection(
+    state: LoginUiState,
+    onDigit: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClearPin: () -> Unit,
+    onSubmit: () -> Unit,
+    fillAvailableHeight: Boolean = false,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = if (fillAvailableHeight) {
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        } else {
+            Modifier.fillMaxWidth()
+        },
+    ) {
+        Column(
+            modifier = if (fillAvailableHeight) {
+                Modifier
+                    .fillMaxSize()
+                    .padding(20.dp)
+            } else {
+                Modifier.padding(16.dp)
+            },
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val roleLabel = if (state.selectedUser?.role == UserRole.OWNER) "Owner" else "Kasir"
+                    Text(
+                        text = "Masukkan PIN $roleLabel",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.pin_length_hint),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                PinDotsIndicator(
+                    length = state.pinInput.length,
+                    maxDigits = 4,
+                )
+
+                if (state.errorMessage != null) {
+                    Text(
+                        text = state.errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            PosNumpad(
+                onDigit = onDigit,
+                onBackspace = onBackspace,
+                onSecondaryAction = onClearPin,
+                secondaryLabel = stringResource(R.string.action_clear),
+                secondaryOnLeft = false,
+                keyMinHeight = 52.dp,
+                fillHeight = fillAvailableHeight,
+                modifier = if (fillAvailableHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    Button(
+        onClick = onSubmit,
+        enabled = state.pinInput.length == 4 && !state.isSubmitting,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp),
+        shape = MaterialTheme.shapes.small,
+    ) {
+        val roleCta = if (state.selectedUser?.role == UserRole.OWNER) {
+            stringResource(R.string.login_cta_owner)
+        } else {
+            stringResource(R.string.login_cta_cashier)
+        }
+        Text(text = roleCta, style = MaterialTheme.typography.labelLarge)
     }
 }
 

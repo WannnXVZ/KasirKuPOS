@@ -8,6 +8,8 @@ import com.kasirkupos.app.data.repository.CatalogRepository
 import com.kasirkupos.app.data.repository.VariantGroupDraft
 import com.kasirkupos.app.domain.model.Category
 import com.kasirkupos.app.domain.model.Product
+import com.kasirkupos.app.domain.model.UserRole
+import com.kasirkupos.app.domain.session.SessionStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,7 +52,13 @@ data class MenuManagementUiState(
 class MenuManagementViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val imageStorage: LocalImageStorage,
+    private val sessionStateHolder: SessionStateHolder,
 ) : ViewModel() {
+    private fun ensureOwner(onDenied: (String) -> Unit): Boolean {
+        if (sessionStateHolder.state.value.currentUser?.role == UserRole.OWNER) return true
+        onDenied("Akses ditolak. Kelola Menu hanya untuk Owner.")
+        return false
+    }
     private val filter = MutableStateFlow(LocalMenuFilter())
 
     val uiState: StateFlow<MenuManagementUiState> = combine(
@@ -77,14 +85,17 @@ class MenuManagementViewModel @Inject constructor(
     fun onAvailabilityFilterChange(f: MenuAvailabilityFilter) = filter.update { it.copy(availabilityFilter = f) }
 
     fun toggleProductAvailability(product: Product, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             val next = !product.isAvailable
-            catalogRepository.toggleAvailability(product.id, next)
-            onMessage("${product.name} ditandai ${if (next) "Tersedia" else "Habis"}.")
+            runCatching { catalogRepository.toggleAvailability(product.id, next) }
+                .onSuccess { onMessage("${product.name} ditandai ${if (next) "Tersedia" else "Habis"}.") }
+                .onFailure { onMessage(it.message ?: "Gagal memperbarui status menu.") }
         }
     }
 
     fun saveCategory(id: Long?, name: String, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching { catalogRepository.saveCategory(id, name) }
                 .onSuccess { onMessage("Kategori berhasil disimpan.") }
@@ -93,6 +104,7 @@ class MenuManagementViewModel @Inject constructor(
     }
 
     fun deleteCategory(category: Category, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching { catalogRepository.deleteCategory(category.id) }
                 .onSuccess { onMessage("Kategori ${category.name} dihapus. Produk dipindahkan ke Tanpa Kategori.") }
@@ -101,6 +113,10 @@ class MenuManagementViewModel @Inject constructor(
     }
 
     fun importProductPhoto(uri: Uri, onResult: (String?) -> Unit, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) {
+            onResult(null)
+            return
+        }
         viewModelScope.launch {
             imageStorage.importFromUri(uri)
                 .onSuccess { path ->
@@ -125,6 +141,7 @@ class MenuManagementViewModel @Inject constructor(
         onSuccess: () -> Unit,
         onMessage: (String) -> Unit,
     ) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching {
                 catalogRepository.saveProduct(
@@ -146,6 +163,7 @@ class MenuManagementViewModel @Inject constructor(
     }
 
     fun archiveProduct(product: Product, onSuccess: () -> Unit, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching { catalogRepository.archiveProduct(product.id) }
                 .onSuccess {

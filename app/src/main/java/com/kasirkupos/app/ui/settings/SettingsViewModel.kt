@@ -12,6 +12,7 @@ import com.kasirkupos.app.data.repository.UserRepository
 import com.kasirkupos.app.domain.model.StoreSettings
 import com.kasirkupos.app.domain.model.ThemeMode
 import com.kasirkupos.app.domain.model.User
+import com.kasirkupos.app.domain.model.UserRole
 import com.kasirkupos.app.domain.session.CartStateHolder
 import com.kasirkupos.app.domain.session.SessionStateHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -72,6 +73,12 @@ class SettingsViewModel @Inject constructor(
         initialValue = SettingsUiState(),
     )
 
+    private fun ensureOwner(onDenied: (String) -> Unit): Boolean {
+        if (sessionStateHolder.state.value.currentUser?.role == UserRole.OWNER) return true
+        onDenied("Akses ditolak. Fitur ini hanya untuk Owner.")
+        return false
+    }
+
     fun saveStoreProfileAndBank(
         storeName: String,
         storeAddress: String,
@@ -80,9 +87,10 @@ class SettingsViewModel @Inject constructor(
         bankAccountHolder: String,
         onMessage: (String) -> Unit,
     ) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
-            val current = uiState.value.settings
             runCatching {
+                val current = storeSettingsRepository.getSettings()
                 storeSettingsRepository.saveSettings(
                     current.copy(
                         storeName = storeName,
@@ -99,6 +107,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun uploadQrisImage(uri: Uri, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             imageStorage.importFromUri(uri)
                 .onSuccess { relativePath ->
@@ -110,6 +119,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun updateThemeMode(mode: ThemeMode, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             storeSettingsRepository.updateThemeMode(mode)
             onMessage("Tema aplikasi diperbarui.")
@@ -117,6 +127,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun addCashier(name: String, pin: String, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching { userRepository.addCashier(name, pin) }
                 .onSuccess { onMessage("Kasir baru berhasil ditambahkan.") }
@@ -125,6 +136,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun changeUserPin(userId: Long, newPin: String, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             runCatching { userRepository.changePin(userId, newPin) }
                 .onSuccess { onMessage("PIN berhasil diperbarui.") }
@@ -133,6 +145,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun toggleUserActive(user: User, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             val next = !user.isActive
             runCatching { userRepository.setUserActive(user.id, next) }
@@ -142,6 +155,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun createBackup(uri: Uri, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             busyState.value = true to "Membuat arsip backup ZIP..."
             zipBackupManager.backupToUri(uri)
@@ -152,6 +166,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun restoreBackup(uri: Uri, onRestoreCompleted: () -> Unit, onMessage: (String) -> Unit) {
+        if (!ensureOwner(onMessage)) return
         viewModelScope.launch {
             busyState.value = true to "Memeriksa arsip dan memulihkan data..."
             zipBackupManager.restoreFromUri(uri)

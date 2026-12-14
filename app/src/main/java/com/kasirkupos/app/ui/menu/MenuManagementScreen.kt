@@ -196,15 +196,22 @@ fun MenuManagementScreen(
 
         val list = state.filteredProducts
         if (list.isEmpty()) {
-            EmptyStateView(
-                title = "Belum ada menu",
-                description = "Tambahkan menu F&B pertama untuk mulai berjualan di kasir.",
-                ctaLabel = "Tambah Menu",
-                onCtaClick = {
-                    editingProduct = null
-                    isCreatingNewProduct = true
-                },
-            )
+            if (state.products.isEmpty()) {
+                EmptyStateView(
+                    title = "Belum ada menu",
+                    description = "Tambahkan menu F&B pertama untuk mulai berjualan di kasir.",
+                    ctaLabel = "Tambah Menu",
+                    onCtaClick = {
+                        editingProduct = null
+                        isCreatingNewProduct = true
+                    },
+                )
+            } else {
+                EmptyStateView(
+                    title = "Menu tidak ditemukan",
+                    description = "Ubah kata kunci pencarian atau filter kategori/stok.",
+                )
+            }
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -680,6 +687,7 @@ private fun CategoryManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -5,6 +5,7 @@ import com.kasirkupos.app.data.local.entity.OrderEntity
 import com.kasirkupos.app.data.local.entity.OrderItemEntity
 import com.kasirkupos.app.data.local.entity.OrderItemVariantEntity
 import com.kasirkupos.app.data.local.entity.PaymentEntity
+import com.kasirkupos.app.data.repository.CatalogRepository
 import com.kasirkupos.app.data.repository.OrderRepository
 import com.kasirkupos.app.data.repository.StoreSettingsRepository
 import com.kasirkupos.app.domain.model.OrderStatus
@@ -24,6 +25,7 @@ sealed interface CheckoutOutcome {
 
 class CheckoutUseCase @Inject constructor(
     private val processors: Map<PaymentMethod, @JvmSuppressWildcards PaymentProcessor>,
+    private val catalogRepository: CatalogRepository,
     private val orderRepository: OrderRepository,
     private val storeSettingsRepository: StoreSettingsRepository,
     private val sessionStateHolder: SessionStateHolder,
@@ -43,6 +45,13 @@ class CheckoutUseCase @Inject constructor(
                 PaymentFailureReason.EMPTY_CART.defaultMessage,
                 PaymentFailureReason.EMPTY_CART,
             )
+        }
+        val unavailableItem = cart.items.firstOrNull { item ->
+            val product = catalogRepository.getProductById(item.productId)
+            product == null || !product.isAvailable
+        }
+        if (unavailableItem != null) {
+            return CheckoutOutcome.Error("${unavailableItem.productName} sedang habis atau tidak tersedia.")
         }
         val processor = processors[method]
             ?: return CheckoutOutcome.Error(

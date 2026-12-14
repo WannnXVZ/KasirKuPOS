@@ -18,9 +18,6 @@ data class TransactionSuccessRoute(val orderId: Long)
 data object HistoryRoute
 
 @Serializable
-data class OrderDetailRoute(val orderId: Long)
-
-@Serializable
 data object MenuManagementRoute
 
 @Serializable

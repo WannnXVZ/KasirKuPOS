@@ -6,7 +6,14 @@ Aplikasi **Point of Sale (POS)** Android *offline-first* untuk operasional kasir
 
 ## Preview
 
+### Kasir / Home POS
 ![Preview Home KasirKuPOS](docs/previews/home-pos.jpg)
+
+### Riwayat Transaksi
+![Preview Riwayat Transaksi KasirKuPOS](docs/previews/history.jpg)
+
+### Laporan Omzet & Simpan PDF
+![Preview Laporan Omzet KasirKuPOS](docs/previews/reports.png)
 
 ---
 

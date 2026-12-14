@@ -6,13 +6,7 @@ Aplikasi **Point of Sale (POS)** Android *offline-first* untuk operasional kasir
 
 ## Preview
 
-### Palet Warna (Warm Espresso & Caramel)
-Tema **Light** dan **Dark** menggunakan palet warna `#3E2522`, `#8C6E63`, `#D3A376`, `#FFE0B2`, dan `#FFF2DF`.
-
-![Palet Warna KasirKuPOS](docs/previews/color-palette.jpg)
-
-### Tampilan Login Tablet
-![Preview Login Tablet KasirKuPOS](docs/previews/login-tablet.png)
+> Tambahkan screenshot tampilan Home (`PosScreen`) ke `docs/previews/home-pos.png` untuk ditampilkan di sini.
 
 ---
 
